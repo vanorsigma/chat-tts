@@ -1,6 +1,7 @@
 import { execFile } from 'child_process';
 import { existsSync, rmSync } from 'fs';
 import { join } from 'path';
+import { setTimeout as sleep } from 'timers/promises';
 import { promisify } from 'util';
 import { createTempDir, removeTempDir } from '$lib/server/tempFiles';
 import { getYtdlp } from '$lib/server/ytdlp';
@@ -11,6 +12,9 @@ const CLIP_URL_BASE = 'https://clips.twitch.tv/';
 export const CLIP_DIR_PREFIX = 'twitchclip-';
 const FFPROBE_TIMEOUT_MS = 10_000;
 const FFMPEG_TIMEOUT_MS = 120_000;
+const CLIP_READY_RETRY_MS = 5_000;
+const CLIP_READY_ATTEMPTS = 6;
+const CLIP_INFO_TIMEOUT_MS = 120_000;
 
 export interface TwitchClipInfo {
   channel: string;
@@ -22,6 +26,8 @@ export interface DownloadedClip {
   dir: string;
   filePath: string;
 }
+
+const infoRequests = new Map<string, Promise<TwitchClipInfo | null>>();
 
 export function normalizeUploader(value: string): string {
   return value.trim().replace(/^@/, '').toLowerCase();
@@ -104,17 +110,47 @@ async function ensureBrowserPlayable(id: string, dir: string, filePath: string):
   }
 }
 
-export async function getClipInfo(id: string): Promise<TwitchClipInfo | null> {
+async function fetchClipInfo(id: string): Promise<TwitchClipInfo | null> {
   try {
     const ytdlp = await getYtdlp();
-    const info = await ytdlp.getInfoAsync<'video'>(clipUrl(id));
-    const channel = info.channel ?? info.uploader;
-    if (!channel) return null;
-    return { channel, title: info.title ?? '', author: info.uploader };
+    for (let attempt = 1; attempt <= CLIP_READY_ATTEMPTS; attempt++) {
+      try {
+        const info = await ytdlp.getInfoAsync<'video'>(clipUrl(id));
+        const channel = info.channel ?? info.uploader;
+        if (!channel) return null;
+        return { channel, title: info.title ?? '', author: info.uploader };
+      } catch (err) {
+        // New clips render asynchronously; yt-dlp's TwitchClips extractor throws
+        // "list index out of range" until the render is ready
+        if (
+          attempt === CLIP_READY_ATTEMPTS ||
+          !errorMessage(err).includes('list index out of range')
+        ) {
+          throw err;
+        }
+        console.warn(
+          `twitchClip.getClipInfo: clip still rendering (${attempt}/${CLIP_READY_ATTEMPTS})`
+        );
+        await sleep(CLIP_READY_RETRY_MS);
+      }
+    }
+    return null;
   } catch (err) {
     console.warn('twitchClip.getClipInfo failed:', errorMessage(err));
     return null;
   }
+}
+
+export function getClipInfo(id: string): Promise<TwitchClipInfo | null> {
+  const pending = infoRequests.get(id);
+  if (pending) return pending;
+
+  const request = Promise.race([
+    fetchClipInfo(id),
+    sleep(CLIP_INFO_TIMEOUT_MS, null, { ref: false })
+  ]).finally(() => infoRequests.delete(id));
+  infoRequests.set(id, request);
+  return request;
 }
 
 export async function downloadClip(id: string): Promise<DownloadedClip | null> {
