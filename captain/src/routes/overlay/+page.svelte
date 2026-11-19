@@ -25,7 +25,8 @@
     PUBLIC_TWITCH_BOT_ID,
     PUBLIC_KIKI_API,
     PUBLIC_TARGET_CHANNEL_ID,
-    PUBLIC_SE_URL
+    PUBLIC_SE_URL,
+    PUBLIC_THRONE_URL
   } from '$env/static/public';
   import { OverlayDispatchers } from './dispatcher';
   import { getOverlayConfig, applyOverlayConfig } from './constants';
@@ -882,6 +883,7 @@
       <ClipWidget clip={showClipStore.current} onended={onClipEnded} />
     </div>
   {/if}
+  <iframe class="throne" src={PUBLIC_THRONE_URL} title="throne"> </iframe>
   <iframe class="streamelements" src={PUBLIC_SE_URL} title="streamelements"> </iframe>
 
   {#if makiActivated}
@@ -1115,6 +1117,15 @@
   }
 
   .streamelements {
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    top: 0px;
+    left: 0px;
+    border: 0;
+  }
+
+  .throne {
     width: 100%;
     height: 100%;
     position: absolute;
