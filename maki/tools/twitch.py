@@ -17,6 +17,7 @@ from pydantic_ai import ModelRetry, Tool
 from config import MakiConfig, BotToken
 
 _CONTEXT_CACHE_TTL_S = 5.0
+_MAX_TITLE_LENGTH = 60
 _TARGET_SCOPES: list[AuthScope] = [
     AuthScope.MODERATOR_READ_CHATTERS,
     AuthScope.MODERATOR_MANAGE_BANNED_USERS,
@@ -164,6 +165,7 @@ class TwitchTool:
         self.app_id = config.twitch_client_id
         self.app_secret = config.twitch_client_secret
         self.target_channel = config.broadcaster_name
+        self.set_title_prefix(config.title_prefix)
         self.bot_token = bot_token
         self.twitch: Twitch | None = None
         self.broadcaster_id = ""
@@ -182,6 +184,15 @@ class TwitchTool:
                 e,
             )
         print(f"[TOOL] Chatter commands loaded: {self.chatter_commands}")
+
+    def set_title_prefix(self, prefix: str) -> bool:
+        valid = len(prefix) < _MAX_TITLE_LENGTH
+        if not valid:
+            print(
+                f"[TOOL] Title prefix must be shorter than {_MAX_TITLE_LENGTH} characters, using none"
+            )
+        self.title_prefix = prefix if valid else ""
+        return valid
 
     async def _lazy_init(self) -> None:
         if self.twitch is not None:
@@ -371,14 +382,20 @@ class TwitchTool:
         - Aim for clever humor, dry sarcasms, game-specific puns, or exaggerated tragic comedy.
         - Ban predictable templates (e.g., "worst <game> stream", "playing <game> with no skills", "<game> but bad").
         - Match the title to the game's mechanics, lore, or common tropes when possible.
-        - Character Limit: 1 to 60 characters maximum.
+        - Character Limit: 1 to 60 characters in total, including the prefix added automatically. Do not include the prefix yourself.
 
         Args:
-            title: A creative stream title fitting the criteria above. (1-60 characters)
+            title: A creative stream title fitting the criteria above. (do not include the prefix)
         """
-        if not (1 <= len(title) <= 60):
+        title = title.removeprefix(self.title_prefix)
+        if not title.strip():
+            raise ModelRetry("title cannot be empty")
+
+        full_title = f"{self.title_prefix}{title}"
+        limit = _MAX_TITLE_LENGTH - len(self.title_prefix)
+        if len(full_title) > _MAX_TITLE_LENGTH:
             raise ModelRetry(
-                "title is too long / short, keep it between 1 to 60 characters"
+                f"title is too long, keep it between 1 and {limit} characters"
             )
 
         await self._lazy_init()
@@ -386,13 +403,13 @@ class TwitchTool:
 
         try:
             await self.twitch.send_chat_message(
-                self.broadcaster_id, self.moderator_id, f"!settitle {title}"
+                self.broadcaster_id, self.moderator_id, f"!settitle {full_title}"
             )
         except Exception:
-            print(f'[TOOL] Could not set the title to "{title}"')
+            print(f'[TOOL] Could not set the title to "{full_title}"')
             return
 
-        print(f'[TOOL] Set the title to "{title}"')
+        print(f'[TOOL] Set the title to "{full_title}"')
 
     async def pretend_to_be_vanor(self, thoughts: str) -> None:
         """General Tool: Pretend to speak as vanor

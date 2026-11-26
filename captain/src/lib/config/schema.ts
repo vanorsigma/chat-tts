@@ -36,7 +36,6 @@ export interface FieldSchema {
   max?: number;
   step?: number;
   placeholder?: string;
-  help?: string;
   required?: boolean;
   dependsOn?: string;
   listObjectFields?: readonly FieldSchema[];
@@ -132,7 +131,8 @@ export const configSchema = [
         default: 30,
         min: 1,
         step: 1
-      }
+      },
+      { key: 'titlePrefix', kind: 'text', label: 'Title Prefix', default: '' }
     ]
   },
   {

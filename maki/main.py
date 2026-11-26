@@ -177,6 +177,11 @@ async def _main():
             twitch_chat.set_ignored_users(users)
             print(f"[CORE] Ignored users updated: {sorted(twitch_chat.ignored_users)}")
 
+        maki_cfg = config_data.get("makiConfig")
+        prefix = maki_cfg.get("titlePrefix") if isinstance(maki_cfg, dict) else None
+        if isinstance(prefix, str) and twitch.set_title_prefix(prefix):
+            print(f"[CORE] Title prefix updated: {twitch.title_prefix!r}")
+
     _receiver_task = await run_receiver(
         {
             "tokenRefreshed": _on_token_refreshed,

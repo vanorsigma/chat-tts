@@ -17,6 +17,7 @@ class MakiConfig(BaseModel):
     communication_bus_url: str
     screenshot_monitor: str = "HDMI-A-1"
     text_speed: int = 30
+    title_prefix: str = ""
     ignored_users: list[str] = Field(default_factory=list)
 
 

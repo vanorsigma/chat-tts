@@ -313,6 +313,7 @@ export interface MakiConfig {
   communicationBusUrl: string;
   screenshotMonitor: string;
   textSpeed: number;
+  titlePrefix: string;
 }
 
 export interface RedeemEntry {
